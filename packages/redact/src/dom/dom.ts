@@ -41,6 +41,88 @@ const IDL_ATTRS = new Set([
   'draggable',
 ])
 
+// SVG attribute names: JSX/React convention is camelCase, but most SVG
+// presentation attributes are kebab-case in the DOM (`stroke-width`,
+// `clip-path`, …). A subset of SVG attributes IS spec'd as camelCase
+// (`viewBox`, `preserveAspectRatio`, `gradientTransform`, …) and must be
+// passed through unchanged. A static rename map is therefore safer than
+// a generic camelCase→kebab transformation. Names not present here pass
+// through verbatim, which is correct for both case-preserving SVG attrs
+// and any HTML attribute that lands on a foreign-content node.
+const SVG_ATTR_RENAME: Record<string, string> = {
+  // stroke
+  strokeDasharray: 'stroke-dasharray',
+  strokeDashoffset: 'stroke-dashoffset',
+  strokeLinecap: 'stroke-linecap',
+  strokeLinejoin: 'stroke-linejoin',
+  strokeMiterlimit: 'stroke-miterlimit',
+  strokeOpacity: 'stroke-opacity',
+  strokeWidth: 'stroke-width',
+  // fill
+  fillOpacity: 'fill-opacity',
+  fillRule: 'fill-rule',
+  // clip / mask
+  clipPath: 'clip-path',
+  clipRule: 'clip-rule',
+  // color / lighting
+  colorInterpolation: 'color-interpolation',
+  colorInterpolationFilters: 'color-interpolation-filters',
+  colorProfile: 'color-profile',
+  colorRendering: 'color-rendering',
+  floodColor: 'flood-color',
+  floodOpacity: 'flood-opacity',
+  lightingColor: 'lighting-color',
+  stopColor: 'stop-color',
+  stopOpacity: 'stop-opacity',
+  // font (SVG presentation form)
+  fontFamily: 'font-family',
+  fontSize: 'font-size',
+  fontSizeAdjust: 'font-size-adjust',
+  fontStretch: 'font-stretch',
+  fontStyle: 'font-style',
+  fontVariant: 'font-variant',
+  fontWeight: 'font-weight',
+  // text
+  textAnchor: 'text-anchor',
+  textDecoration: 'text-decoration',
+  textRendering: 'text-rendering',
+  alignmentBaseline: 'alignment-baseline',
+  baselineShift: 'baseline-shift',
+  dominantBaseline: 'dominant-baseline',
+  letterSpacing: 'letter-spacing',
+  wordSpacing: 'word-spacing',
+  writingMode: 'writing-mode',
+  // markers
+  markerEnd: 'marker-end',
+  markerMid: 'marker-mid',
+  markerStart: 'marker-start',
+  // rendering hints
+  pointerEvents: 'pointer-events',
+  shapeRendering: 'shape-rendering',
+  imageRendering: 'image-rendering',
+  vectorEffect: 'vector-effect',
+  paintOrder: 'paint-order',
+  // misc presentation
+  enableBackground: 'enable-background',
+  glyphOrientationHorizontal: 'glyph-orientation-horizontal',
+  glyphOrientationVertical: 'glyph-orientation-vertical',
+  unicodeBidi: 'unicode-bidi',
+  // xlink:* — deprecated in SVG2 but still in use; setAttribute accepts the
+  // colon form without the namespace, which is enough for browser parsing.
+  xlinkActuate: 'xlink:actuate',
+  xlinkArcrole: 'xlink:arcrole',
+  xlinkHref: 'xlink:href',
+  xlinkRole: 'xlink:role',
+  xlinkShow: 'xlink:show',
+  xlinkTitle: 'xlink:title',
+  xlinkType: 'xlink:type',
+  // xml:* and xmlns:xlink
+  xmlBase: 'xml:base',
+  xmlLang: 'xml:lang',
+  xmlSpace: 'xml:space',
+  xmlnsXlink: 'xmlns:xlink',
+}
+
 export function createHostNode(type: string, isSvg: boolean): Element {
   if (isSvg || type === 'svg') {
     return document.createElementNS(SVG_NS, type)
@@ -141,6 +223,17 @@ export function setProp(
       return
     }
   }
+
+  // SVG attribute name aliasing — `strokeWidth` → `stroke-width`,
+  // `clipPath` → `clip-path`, etc. Without this, the browser sees a
+  // camelCase attribute it doesn't recognize and silently ignores it,
+  // making strokes default to 1px and clip references no-op (the user-
+  // visible symptom is "an SVG that renders just its bounding rect").
+  // Applied regardless of element namespace to match React's behavior
+  // and to keep client/SSR output identical so hydration doesn't mismatch
+  // when a known SVG-prop name appears on a non-SVG element.
+  const aliased = SVG_ATTR_RENAME[name]
+  if (aliased) name = aliased
 
   if (next == null || next === false) {
     el.removeAttribute(name)

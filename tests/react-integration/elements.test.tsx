@@ -258,6 +258,63 @@ describe('ReactDOMServerIntegration / elements', () => {
       expect(feMorphology.tagName).toBe('feMorphology')
       expect((feMorphology as SVGElement).namespaceURI).toBe('http://www.w3.org/2000/svg')
     })
+
+    itRenders('svg presentation attrs camelCase → kebab-case', async (render) => {
+      // strokeWidth must become `stroke-width` and clipPath must become
+      // `clip-path` for the browser to apply them. The camelCase form is
+      // silently ignored, which makes strokes default to 1px and clip
+      // references no-op — the visible symptom is an SVG that renders
+      // just its bounding rect.
+      const e = (await render(
+        <svg viewBox="0 0 100 100">
+          <path
+            d="M0,0 L100,100"
+            stroke="black"
+            strokeWidth="14"
+            strokeLinecap="round"
+          />
+          <g clipPath="url(#c)" fillRule="evenodd">
+            <rect x="0" y="0" width="100" height="100" />
+          </g>
+        </svg>,
+      )) as SVGElement
+      const path = e.firstChild as Element
+      const g = e.lastChild as Element
+      expect(path.getAttribute('stroke-width')).toBe('14')
+      expect(path.getAttribute('strokeWidth')).toBe(null)
+      expect(path.getAttribute('stroke-linecap')).toBe('round')
+      expect(g.getAttribute('clip-path')).toBe('url(#c)')
+      expect(g.getAttribute('clipPath')).toBe(null)
+      expect(g.getAttribute('fill-rule')).toBe('evenodd')
+    })
+
+    itRenders('svg case-preserving attrs are untouched', async (render) => {
+      // `viewBox`, `preserveAspectRatio`, `gradientTransform`, etc. are
+      // spec'd as camelCase in SVG and must NOT be lowercased.
+      const e = (await render(
+        <svg viewBox="0 0 10 10" preserveAspectRatio="xMidYMid meet">
+          <linearGradient gradientTransform="rotate(45)" gradientUnits="userSpaceOnUse" />
+        </svg>,
+      )) as SVGElement
+      const grad = e.firstChild as Element
+      expect(e.getAttribute('viewBox')).toBe('0 0 10 10')
+      expect(e.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet')
+      expect(grad.getAttribute('gradientTransform')).toBe('rotate(45)')
+      expect(grad.getAttribute('gradientUnits')).toBe('userSpaceOnUse')
+    })
+
+    itRenders('svg renames are applied by attribute name on any element', async (render) => {
+      // React applies the camelCase→kebab rename based on attribute name
+      // alone, not based on element namespace — so a `strokeWidth` prop on
+      // a `<div>` still emits as `stroke-width`. Critically, this keeps
+      // client and SSR output identical so hydration doesn't mismatch when
+      // a known SVG-prop name appears on a non-SVG element.
+      const e = (await render(
+        <div {...({ strokeWidth: '14' } as any)} />,
+      )) as HTMLElement
+      expect(e.getAttribute('stroke-width')).toBe('14')
+      expect(e.getAttribute('strokeWidth')).toBe(null)
+    })
   })
 
   describe('void / custom / misc elements', () => {
